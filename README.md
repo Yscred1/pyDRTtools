@@ -1,4 +1,12 @@
-# pyDRTtools
+# pyDRTtools - Batch Run
+
+This is a modified version of pyDRTtools with added batch run and import functionality. The original work was developed by Francesco Ciucci and Adeleke Maradesa from ciuccislab.
+
+**Note:** This fork adds batch processing capabilities and improved import features to the original pyDRTtools. All core functionality and algorithms remain from the original work.
+
+**Original Repository:** [ciuccislab/pyDRTtools](https://github.com/ciuccislab/pyDRTtools)
+
+---
 
 We are pleased to introduce the pyDRTtools, the python version of DRTtools for computing distribution relaxation times (DRT) from electrochemical impedance spectroscopy (EIS) data. 
 
