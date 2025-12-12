@@ -22,6 +22,8 @@ from scipy.signal import find_peaks
 import matplotlib.pyplot as plt
 import importlib
 from cvxopt import matrix, solvers
+from pathlib import Path
+from collections.abc import Iterable
 
 # pyDRTtools related package
 #
@@ -707,3 +709,200 @@ def peak_analysis(entry, rbf_type='Gaussian', data_used='Combined Re-Im Data', i
     entry.method = 'peak'
     
     return entry
+
+
+
+def batch_run(
+    sources,
+    run_type='simple',
+    run_kwargs=None,
+    glob_pattern=None,
+    output_dir=None,
+    save_gamma=False,
+    summary_filename=None,
+    continue_on_error=True,
+):
+    """Run the selected DRT workflow for multiple input files at once.
+
+    Parameters
+    ----------
+    sources : Union[str, Path, Iterable[str | Path]]
+        File path(s) or directory path(s) that contain EIS datasets.
+    run_type : str, optional
+        Which solver to use. Options: 'simple', 'bayesian', 'credit',
+        'bht', 'hilbert', 'peak'. Defaults to 'simple'.
+    run_kwargs : dict, optional
+        Extra keyword arguments passed to the selected solver.
+    glob_pattern : Union[str, Iterable[str]], optional
+        Glob pattern(s) applied when a source is a directory. If omitted
+        the function looks for '*.csv' and '*.txt'.
+    output_dir : str or Path, optional
+        Directory where optional exports (gamma curves, summary CSV) are
+        written. If not provided and saving is requested, a directory
+        named 'pyDRTtools_batch' is created in the current working
+        directory.
+    save_gamma : bool, optional
+        When True, saves tau/gamma pairs for every run that exposes a
+        gamma spectrum.
+    summary_filename : str or Path, optional
+        When provided, writes the per-file summary table to this CSV.
+    continue_on_error : bool, optional
+        When False, the function stops at the first failure. When True,
+        failures are collected and returned.
+
+    Returns
+    -------
+    dict
+        Dictionary with the processed entries, a pandas.DataFrame
+        summary, and a mapping of failures.
+    """
+
+    if sources is None:
+        raise ValueError('sources cannot be None')
+
+    if isinstance(sources, EIS_object):
+        source_items = [sources]
+    elif isinstance(sources, (str, Path)):
+        source_items = [sources]
+    elif isinstance(sources, Iterable):
+        source_items = list(sources)
+    else:
+        raise TypeError('sources must be a path or an iterable of paths')
+
+    if not source_items:
+        raise ValueError('No sources provided')
+
+    if glob_pattern is None:
+        patterns = ('*.csv', '*.txt')
+    elif isinstance(glob_pattern, str):
+        patterns = (glob_pattern,)
+    elif isinstance(glob_pattern, Iterable):
+        patterns = tuple(glob_pattern)
+    else:
+        raise TypeError('glob_pattern must be None, a string, or an iterable of strings')
+
+    normalized_targets = []
+    seen_paths = set()
+
+    def add_file_target(file_path):
+        resolved = file_path.resolve()
+        if resolved in seen_paths:
+            return
+        seen_paths.add(resolved)
+        normalized_targets.append(('file', resolved))
+
+    for src in source_items:
+        if isinstance(src, EIS_object):
+            normalized_targets.append(('entry', src))
+            continue
+        src_path = Path(src).expanduser()
+        if src_path.is_dir():
+            matched_paths = []
+            for pattern in patterns:
+                matched_paths.extend(sorted(src_path.glob(pattern)))
+            for file_path in matched_paths:
+                add_file_target(file_path)
+        elif src_path.is_file():
+            add_file_target(src_path)
+        else:
+            raise FileNotFoundError(f"Input path '{src}' does not exist")
+
+    if not normalized_targets:
+        raise FileNotFoundError('No input files found for the provided sources/patterns')
+
+    run_map = {
+        'simple': simple_run,
+        'bayesian': Bayesian_run,
+        'credit': Bayesian_run,
+        'bht': BHT_run,
+        'hilbert': BHT_run,
+        'peak': peak_analysis,
+    }
+
+    run_key = run_type.lower()
+    if run_key not in run_map:
+        raise ValueError(f"Unsupported run_type '{run_type}'. Choose from {', '.join(sorted(run_map))}.")
+
+    run_callable = run_map[run_key]
+    call_kwargs = dict(run_kwargs) if run_kwargs else {}
+
+    output_path = Path(output_dir).expanduser() if output_dir else None
+    if output_path:
+        output_path.mkdir(parents=True, exist_ok=True)
+
+    summary_path = None
+    if summary_filename:
+        summary_path = Path(summary_filename)
+        if not summary_path.is_absolute():
+            if output_path is None:
+                output_path = Path.cwd() / 'pyDRTtools_batch'
+                output_path.mkdir(parents=True, exist_ok=True)
+            summary_path = output_path / summary_path
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+
+    processed_entries = []
+    summary_records = []
+    failed_records = {}
+
+    def _safe_label_slug(label):
+        name = Path(str(label)).name or "entry"
+        safe = ''.join(ch if ch.isalnum() or ch in ('-', '_') else '_' for ch in name)
+        return safe or "entry"
+
+    for target_type, target_value in normalized_targets:
+        start = time.time()
+        try:
+            if target_type == 'entry':
+                entry = target_value
+                label = getattr(entry, 'label', f'entry_{len(processed_entries)+1}')
+            else:
+                file_path = target_value
+                entry = EIS_object.from_file(str(file_path))
+                label = str(file_path)
+                entry.label = label
+                entry.source_path = str(file_path)
+
+            result = run_callable(entry, **call_kwargs)
+            processed_entries.append(result)
+            elapsed = time.time() - start
+            summary_records.append({
+                'file': label,
+                'method': getattr(result, 'method', run_key),
+                'n_freqs': result.freq.shape[0],
+                'n_tau': int(np.size(getattr(result, 'out_tau_vec', result.tau))),
+                'R_ohmic': getattr(result, 'R', np.nan),
+                'L_inductance': getattr(result, 'L', np.nan),
+                'reg_param': getattr(result, 'lambda_value', np.nan),
+                'elapsed_s': round(elapsed, 3),
+            })
+
+            if save_gamma and hasattr(result, 'gamma') and hasattr(result, 'out_tau_vec'):
+                if output_path is None:
+                    output_path = Path.cwd() / 'pyDRTtools_batch'
+                    output_path.mkdir(parents=True, exist_ok=True)
+                gamma_df = pd.DataFrame({
+                    'tau': np.asarray(result.out_tau_vec).flatten(),
+                    'gamma': np.asarray(result.gamma).flatten(),
+                })
+                safe_name = _safe_label_slug(label)
+                gamma_path = output_path / f"{safe_name}_gamma.csv"
+                gamma_df.to_csv(gamma_path, index=False)
+
+            print(f"[batch_run] Processed {label} in {elapsed:.2f}s")
+        except Exception as exc:  # pylint: disable=broad-except
+            fail_label = label if target_type == 'entry' else str(target_value)
+            failed_records[fail_label] = str(exc)
+            print(f"[batch_run] Failed {fail_label}: {exc}")
+            if not continue_on_error:
+                raise
+
+    summary_df = pd.DataFrame(summary_records)
+
+    if summary_path and not summary_df.empty:
+        summary_df.to_csv(summary_path, index=False)
+
+    return {
+        'entries': processed_entries,
+        'summary': summary_df,
+        'failed': failed_records,
+    }

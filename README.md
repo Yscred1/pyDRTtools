@@ -41,6 +41,35 @@ pip install pyDRTtools
 ```
 !launchGUI
 ```
+
+## Batch processing multiple spectra
+
+You can now process many impedance files without driving the GUI manually.  
+Import `batch_run` from `pyDRTtools.runs` and point it to a folder or list of files:
+
+```
+from pyDRTtools.runs import batch_run
+
+result = batch_run(
+    sources="tutorial/data",
+    run_type="simple",
+    run_kwargs={"data_used": "Combined Re-Im Data"},
+    save_gamma=True,
+    output_dir="batch_results",
+    summary_filename="summary.csv",
+)
+
+print(result["summary"])
+print(result["failed"])
+```
+
+- `sources` accepts files or directories (CSV/TXT by default); use `glob_pattern` for custom filters.
+- `run_type` can be `simple`, `bayesian`/`credit`, `bht`/`hilbert`, or `peak`.
+- `save_gamma=True` stores each recovered DRT spectrum (`tau`, `gamma`) alongside the summary CSV.
+- Returned dictionary contains the processed entries, a pandas summary, and any failures so you can handle them programmatically.
+
+Prefer the GUI? Use the import panel to load a single file (Import) or many files at once (Batch Import). Every dataset appears as its own sheet above the plot canvas, and each sheet now contains live tables for both the raw/fitted EIS samples and the recovered DRT spectrum. Select the dataset you want to inspect by clicking its tab; the plotting shortcuts (including the new **All Plots** button) always reflect the active sheet. When you're ready to run fits in bulk, use the **Batch Run** row: pick *All datasets* or any specific sheet from the dropdown next to the button, then start the batch job with the same solver parameters used elsewhere in the GUI. Batch runs automatically refresh each sheet so you can review the updated DRT numbers without re-importing.
+
 **How to cite this work?**
 
 [1] Wan, T. H., Saccoccio, M., Chen, C., & Ciucci, F. (2015). Influence of the discretization methods on the distribution of relaxation times deconvolution: implementing radial basis functions with DRTtools. Electrochimica Acta, 184, 483-499.*
