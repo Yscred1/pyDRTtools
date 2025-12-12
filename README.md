@@ -30,6 +30,47 @@ Hopefully, by now you are inclined to think that this toolbox may be useful to t
 
 pyDRTtools is freely available under the MIT license from this site.
 
+## Quick Start - macOS Application (Recommended)
+
+For macOS users, we provide a standalone application that doesn't require Python installation.
+
+### Download and Installation
+
+1. **Download the macOS app:**
+   - Go to the [Releases](https://github.com/Yscred1/pyDRTtools-batch-run/releases) page
+   - Download `pyDRTtools-macOS.zip` from the latest release (v0.2.0 or later)
+
+2. **Install the application:**
+   - Extract the zip file
+   - Move `pyDRTtools.app` to your Applications folder (or any location you prefer)
+   - Double-click `pyDRTtools.app` to launch
+
+3. **First Launch:**
+   - On first launch, macOS may show a security warning
+   - If this happens:
+     - Right-click (or Control-click) the app
+     - Select "Open"
+     - Click "Open" in the security dialog
+   - The app will remember this choice for future launches
+
+### System Requirements (macOS App)
+
+- macOS 10.13 (High Sierra) or later
+- No additional dependencies required - everything is bundled in the app
+
+### Using the macOS App
+
+- **Launch the app:** Simply double-click `pyDRTtools.app`
+- **Import data:** Use the Import or Batch Import buttons in the GUI
+- **Batch processing:** Use the Batch Run feature to process multiple files at once
+- **All features:** The app includes all functionality from the Python version, including batch run and improved import features
+
+---
+
+## Python Installation (Alternative)
+
+If you prefer to install from source or need to customize the installation:
+
 **System requirements**
 
 To install and run pyDRTtools, you need: Python >= 3
